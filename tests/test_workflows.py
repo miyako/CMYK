@@ -17,12 +17,25 @@ SECRETS = ("APPLE_DEVELOPER_ID_CERTIFICATE", "APPLE_DEVELOPER_ID_CERTIFICATE_PAS
 class WorkflowTests(unittest.TestCase):
     def setUp(self):
         self.ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+        self.icons = (WORKFLOWS / "icons.yml").read_text(encoding="utf-8")
         self.publish = (WORKFLOWS / "publish.yml").read_text(encoding="utf-8")
 
-    def test_only_ci_and_publish_exist(self):
-        self.assertEqual(sorted(path.name for path in WORKFLOWS.iterdir()), ["ci.yml", "publish.yml"])
+    def test_only_ci_icons_and_publish_exist(self):
+        self.assertEqual(sorted(path.name for path in WORKFLOWS.iterdir()),
+                         ["ci.yml", "icons.yml", "publish.yml"])
         self.assertTrue(self.ci.startswith("name: CI\n"))
+        self.assertTrue(self.icons.startswith("name: Icons\n"))
         self.assertTrue(self.publish.startswith("name: Publish\n"))
+
+    def test_icons_workflow_only_regenerates_and_commits(self):
+        self.assertIn("paths: ['assets/logo.png']", self.icons)
+        self.assertIn("python scripts/generate_icons.py", self.icons)
+        self.assertIn("git add assets/logo.svg", self.icons)
+        self.assertIn("component/*/Resources/logo.png component/*/Resources/logo.svg", self.icons)
+        self.assertIn('git push origin "HEAD:${{ github.ref_name }}"', self.icons)
+        self.assertIn("contents: write", self.icons)
+        for secret in SECRETS:
+            self.assertNotIn(secret, self.icons)
 
     def test_publish_is_manual_with_a_single_mode_choice(self):
         trigger = self.publish.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]

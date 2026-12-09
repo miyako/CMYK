@@ -180,6 +180,11 @@ def package(root=ROOT, *, repository=None, tag=None, language=None):
         notice = component / "Resources/licenses" / RUNTIME_NOTICES[config["language"]]
         if not notice.is_file() or notice.is_symlink() or not notice.read_bytes().strip():
             raise ValueError("selected runtime redistribution notice is missing: " + str(notice))
+    # 4D's Dependency manager and the 4D Corner show Resources/logo.svg (or logo.png).
+    for name in ("logo.svg", "logo.png"):
+        logo = component / "Resources" / name
+        if not logo.is_file() or logo.is_symlink() or not logo.stat().st_size:
+            raise ValueError("component icon is missing: " + str(logo))
     validate_compile(root, component, config["repository"])
     license_path = root / "LICENSE"
     if not license_path.is_file() or license_path.is_symlink():

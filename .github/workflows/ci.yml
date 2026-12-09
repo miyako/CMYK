@@ -28,8 +28,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Validate committed icons
-        run: python scripts/check_icons.py
+      - name: Verify generated component icons
+        run: python scripts/generate_icons.py --check
       - name: Static and initializer tests (no CLI toolchains)
         env:
           TEST_CLI_LANGUAGE: none

@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import stat
 import struct
 import subprocess
@@ -152,6 +153,8 @@ class DeliveryTests(unittest.TestCase):
             path.write_bytes(synthetic_pe() if target == "windows-x64" else b"mock native slice")
             record(self.root, target, path, True, "synthetic test")
             inputs.append(path)
+        (self.root / "assets").mkdir()
+        shutil.copyfile(ROOT / "assets" / "logo.png", self.root / "assets" / "logo.png")
         with patch.dict(os.environ, {}, clear=True), patch("build_provenance.commit", return_value=None), patch.object(ci_config.subprocess, "run") as run:
             destination = ci_config.assemble(self.root)
         self.assertEqual(run.call_args_list, [
@@ -162,6 +165,10 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(destination, self.mac.parent.parent)
         self.assertEqual(self.mac.stat().st_mode & 0o777, 0o755)
         self.assertEqual(self.windows.read_bytes(), inputs[2].read_bytes())
+        source = (self.root / "assets" / "logo.png").read_bytes()
+        self.assertEqual((destination.parent / "logo.png").read_bytes(), source)
+        self.assertEqual((destination.parent / "logo.svg").read_bytes(),
+                         (self.root / "assets" / "logo.svg").read_bytes())
 
     def test_all_languages_preserve_repository_release_asset_identity(self):
         for language in ("go", "rust", "cpp"):

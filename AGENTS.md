@@ -163,7 +163,7 @@ Update these surfaces together, preserving reusable infrastructure:
    actual compiler and verify the new class appears; never retain stale Greeting
    completion metadata.
 8. Redistribution notices under `component/<name>/Resources/licenses/`, and
-   custom `Resources/logo.png` / `logo.svg` artwork only if the feature requires it.
+   icon artwork only through `assets/logo.png` when the feature requires it.
 
 Keep `_CLI`, `_Process` and `_CaptureError` generic. Feature validators and
 algorithms belong in feature classes/CLI, not the process adapter. Add exact
@@ -287,7 +287,7 @@ waive redistribution notices or licensing for the IDE/Server/merged applications
 
 ```sh
 python3 -m unittest discover -s tests -v
-python3 scripts/check_icons.py
+python3 scripts/generate_icons.py --check
 python3 scripts/build_cli.py --root . --target macos-arm64
 ```
 
@@ -477,9 +477,10 @@ public `package.json.tool` pin, not required secrets.
 
 ### Publishing: Actions → Publish → Run workflow
 
-The repository has exactly two workflows: **CI** (push/pull request validation,
+The release path has two workflows: **CI** (push/pull request validation,
 also reused by Publish via `workflow_call`) and **Publish**, the only release
-workflow. Open **Actions → Publish → Run workflow** on `main` and choose
+workflow. A separate **Icons** workflow only regenerates derived icon files
+when `assets/logo.png` changes. Open **Actions → Publish → Run workflow** on `main` and choose
 `patch`, `minor` or `major` (`gh workflow run publish.yml --ref main -f mode=patch`).
 There are no tag-push triggers, version-tag, dry-run, preflight or promote inputs.
 
@@ -603,14 +604,17 @@ cross-build or optional skipped workflow as passed.
 
 ## 8. Icons, licensing and optional signing
 
-The committed `component/<name>/Resources/logo.png` and `logo.svg` are the
-**source of truth** and may be hand-made custom artwork; commit them as-is.
-`python3 scripts/check_icons.py` (run by CI and `accept_local.py`) only checks
-that `logo.png` exists with a PNG signature and valid IHDR chunk and that
-`logo.svg` exists as well-formed XML with an `<svg>` root. It does not require
-byte equality with any generator output. `scripts/generate_icons.py` is an
-optional bootstrap that rasterizes `assets/icon-source.svg` only when neither
-icon exists yet; it refuses to overwrite existing icons. Never rename SVG to PNG.
+The logo artwork source is `assets/logo.png`: a valid non-empty square PNG of
+any supported bit depth/color type (ancillary chunks such as `sRGB`/`eXIf` are
+allowed), with decoded image data bounded to 64 MiB. `assets/logo.svg` is
+derived from it — a 64x64 SVG with one `<image>` whose data URI is the
+byte-identical PNG: **PNG-in-SVG**, not the reverse. `scripts/generate_icons.py`
+copies `logo.png`/`logo.svg` into `component/<name>/Resources/`; never hand-edit
+those generated copies or rename SVG to PNG. Update only `assets/logo.png` and
+push: the **Icons** workflow (`icons.yml`) derives and commits the generated
+files. `python3 scripts/generate_icons.py --check` (run by CI and
+`accept_local.py`) verifies byte equality; `scripts/check_icons.py` remains a
+backward-compatible wrapper for the same check.
 
 The scaffold is MIT; retain its copyright/license. Review all bundled tools,
 static libraries and language runtimes separately and include required notices

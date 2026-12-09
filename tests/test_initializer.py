@@ -126,59 +126,50 @@ def load_script(name):
 
 class IconTests(unittest.TestCase):
     def setUp(self):
-        self.checker = load_script("check_icons")
-        self.generator = load_script("generate_icons")
+        self.icons = load_script("generate_icons")
 
-    def make_root(self, png, svg):
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        root = Path(temporary.name)
-        (root / "template.json").write_text(json.dumps({"repository": "demo"}))
-        resources = root / "component" / "demo" / "Resources"
-        resources.mkdir(parents=True)
-        if png is not None:
-            (resources / "logo.png").write_bytes(png)
-        if svg is not None:
-            (resources / "logo.svg").write_bytes(svg)
-        return root, resources
-
-    def test_committed_custom_icons_are_valid(self):
-        self.checker.check(ROOT)
-
-    def test_validator_accepts_any_valid_png_and_svg(self):
+    def chunk(self, kind, payload):
         import struct
         import zlib
-        ihdr = struct.pack(">IIBBBBB", 2, 3, 16, 6, 0, 0, 0)
-        png = (b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr
-               + struct.pack(">I", zlib.crc32(b"IHDR" + ihdr) & 0xffffffff))
-        root, _ = self.make_root(png, b'<svg xmlns="http://www.w3.org/2000/svg"/>')
-        self.checker.check(root)
+        return (struct.pack(">I", len(payload)) + kind + payload
+                + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF))
 
-    def test_validator_rejects_invalid_icons(self):
-        valid_svg = b"<svg/>"
-        cases = {
-            "missing png": (None, valid_svg),
-            "bad signature": (b"GIF89a" + b"\0" * 40, valid_svg),
-            "no IHDR": (b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIDAT" + b"\0" * 17, valid_svg),
-            "missing svg": (None, None),
-            "malformed svg": (None, b"<svg>"),
-            "non-svg root": (None, b"<html/>"),
-        }
-        good_png = (ROOT / "component" / json.loads((ROOT / "template.json").read_text())["repository"]
-                    / "Resources" / "logo.png").read_bytes()
-        for label, (png, svg) in cases.items():
-            with self.subTest(label):
-                if label in ("missing svg", "malformed svg", "non-svg root"):
-                    png = good_png
-                root, _ = self.make_root(png, svg)
-                with self.assertRaises(ValueError):
-                    self.checker.check(root)
+    def make_png(self, width=1, height=1, color_type=2):
+        import struct
+        import zlib
+        channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color_type]
+        ihdr = struct.pack(">IIBBBBB", width, height, 8, color_type, 0, 0, 0)
+        chunks = [self.chunk(b"IHDR", ihdr)]
+        if color_type == 3:
+            chunks.append(self.chunk(b"PLTE", b"\x00\x00\x00"))
+        scanline = b"\x00" + b"\x00" * (width * channels)
+        chunks.extend((self.chunk(b"IDAT", zlib.compress(scanline * height)),
+                       self.chunk(b"IEND", b"")))
+        return b"\x89PNG\r\n\x1a\n" + b"".join(chunks)
 
-    def test_generator_never_overwrites_existing_icons(self):
-        root, resources = self.make_root(b"custom png", None)
-        (root / "assets").mkdir()
-        shutil.copy2(ROOT / "assets" / "icon-source.svg", root / "assets" / "icon-source.svg")
-        with self.assertRaises(ValueError):
-            self.generator.generate(root)
-        self.assertEqual((resources / "logo.png").read_bytes(), b"custom png")
-        self.assertFalse((resources / "logo.svg").exists())
+    def svg_embedded_png(self, path):
+        import base64
+        svg = ET.parse(path).getroot()
+        href = svg[0].attrib["{http://www.w3.org/1999/xlink}href"]
+        self.assertTrue(href.startswith("data:image/png;base64,"))
+        return base64.b64decode("".join(href.split(",", 1)[1].split()), validate=True)
+
+    def test_png_validator_accepts_varied_square_pngs(self):
+        for color_type in (0, 2, 3, 4, 6):
+            with self.subTest(color_type=color_type):
+                self.icons.validate_png(self.make_png(color_type=color_type))
+        with self.assertRaisesRegex(ValueError, "square"):
+            self.icons.validate_png(self.make_png(width=2, height=1))
+        with self.assertRaisesRegex(ValueError, "not a PNG"):
+            self.icons.validate_png(b"not a PNG")
+
+    def test_png_is_valid_and_exact_svg_payload(self):
+        name = json.loads((ROOT / "template.json").read_text())["repository"]
+        resources = ROOT / "component" / name / "Resources"
+        source = (ROOT / "assets" / "logo.png").read_bytes()
+        self.icons.validate_png(source)
+        expected_svg = self.icons.render_svg(source)
+        self.assertEqual((resources / "logo.png").read_bytes(), source)
+        self.assertEqual((ROOT / "assets" / "logo.svg").read_bytes(), expected_svg)
+        self.assertEqual((resources / "logo.svg").read_bytes(), expected_svg)
+        self.assertEqual(self.svg_embedded_png(resources / "logo.svg"), source)
