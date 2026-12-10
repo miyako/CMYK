@@ -604,9 +604,8 @@ cross-build or optional skipped workflow as passed.
 
 ## 8. Icons, licensing and optional signing
 
-The logo artwork source is `assets/logo.png`: a valid non-empty square PNG of
-any supported bit depth/color type (ancillary chunks such as `sRGB`/`eXIf` are
-allowed), with decoded image data bounded to 64 MiB. `assets/logo.svg` is
+The logo artwork source is `assets/logo.png`: a non-interlaced 512x512 8-bit RGBA PNG (ancillary chunks such as
+`sRGB`/`eXIf` are allowed). `assets/logo.svg` is
 derived from it — a 64x64 SVG with one `<image>` whose data URI is the
 byte-identical PNG: **PNG-in-SVG**, not the reverse. `scripts/generate_icons.py`
 copies `logo.png`/`logo.svg` into `component/<name>/Resources/`; never hand-edit

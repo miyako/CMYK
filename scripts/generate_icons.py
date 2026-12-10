@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the 64x64 SVG icon from a valid square assets/logo.png and copy both into Resources."""
+"""Generate the 64x64 SVG icon from a 512x512 8-bit RGBA assets/logo.png and copy both into Resources."""
 import argparse
 import base64
 import json
@@ -89,12 +89,8 @@ def png_info(png):
                 raise ValueError("logo.png must start with a 13-byte IHDR")
             width, height, bit_depth, color_type, compression, filter_method, interlace = struct.unpack(
                 ">IIBBBBB", payload)
-            if width < 1 or height < 1 or width != height:
-                raise ValueError("logo.png must be a non-empty square PNG")
-            if (color_type not in PNG_CHANNELS
-                    or bit_depth not in PNG_BIT_DEPTHS.get(color_type, ())
-                    or compression != 0 or filter_method != 0 or interlace not in (0, 1)):
-                raise ValueError("logo.png has an invalid IHDR")
+            if (width, height, bit_depth, color_type, compression, filter_method, interlace) != (512, 512, 8, 6, 0, 0, 0):
+                raise ValueError("logo.png must be a non-interlaced 512x512 8-bit RGBA PNG")
             info = {"width": width, "height": height, "bit_depth": bit_depth,
                     "color_type": color_type, "interlace": interlace}
         elif kind == b"IEND":
@@ -151,7 +147,7 @@ def png_info(png):
 
 
 def validate_png(png):
-    """Require a well-formed square PNG; ancillary chunks are allowed."""
+    """Require a well-formed non-interlaced 512x512 8-bit RGBA PNG; ancillary chunks are allowed."""
     png_info(png)
 
 
