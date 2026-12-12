@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Generate the 64x64 SVG icon from a 512x512 8-bit RGBA assets/logo.png and copy both into Resources."""
+"""Generate the 64x64 SVG icon from a 512x512 8-bit RGBA assets/logo.png and copy both into Resources.
+
+With --from-source, first scale assets/logo-source.png (or a given image) into assets/logo.png;
+only that option needs Pillow.
+"""
 import argparse
 import base64
+import io
 import json
 from pathlib import Path
 import struct
@@ -23,6 +28,7 @@ ADAM7_PASSES = (
     (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2),
 )
 MAX_ICON_IMAGE_BYTES = 64 * 1024 * 1024
+ICON_SIZE = 512
 # PNG-in-SVG: one 64x64 <image> whose data URI is the byte-identical logo.png.
 SVG_HEADER = (
     '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n'
@@ -151,17 +157,50 @@ def validate_png(png):
     png_info(png)
 
 
+def scale_source(source):
+    """Return a 512x512 8-bit RGBA PNG made from any image; a non-square image is centred on transparency."""
+    try:
+        from PIL import Image
+    except ImportError:
+        raise ValueError("--from-source needs Pillow: python3 -m pip install pillow")
+    source = Path(source)
+    if not source.is_file():
+        raise ValueError("missing source image: " + str(source))
+    with Image.open(source) as image:
+        image.load()
+        image = image.convert("RGBA")
+    if image.size != (ICON_SIZE, ICON_SIZE):
+        scale = ICON_SIZE / max(image.size)
+        size = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
+        image = image.resize(size, Image.Resampling.LANCZOS)
+        canvas = Image.new("RGBA", (ICON_SIZE, ICON_SIZE), (0, 0, 0, 0))
+        canvas.paste(image, ((ICON_SIZE - image.width) // 2, (ICON_SIZE - image.height) // 2))
+        image = canvas
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG", optimize=True)
+    png = buffer.getvalue()
+    validate_png(png)
+    return png
+
+
 def render_svg(png):
     """Build the canonical 64x64 SVG whose single data URI is the byte-identical PNG."""
     return (SVG_HEADER + base64.b64encode(png).decode("ascii") + SVG_FOOTER).encode("utf-8")
 
 
-def generate(root, check=False):
+def generate(root, check=False, from_source=None):
     """Derive assets/logo.svg and copy logo.png/logo.svg into the component's Resources folder."""
     root = Path(root)
     config = json.loads((root / "template.json").read_text())
     source = root / "assets"
     directory = root / "component" / config["repository"] / "Resources"
+    if from_source is not None:
+        if check:
+            raise ValueError("--from-source cannot be combined with --check")
+        logo = source / "logo.png"
+        if logo.is_symlink():
+            raise ValueError("icon destination must not be a symlink: " + str(logo))
+        logo.write_bytes(scale_source(from_source))
     png = (source / "logo.png").read_bytes()
     validate_png(png)
     svg = render_svg(png)
@@ -182,9 +221,15 @@ def main():
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--check", action="store_true",
                         help="verify the generated SVG/Resources match assets/logo.png without writing")
+    parser.add_argument("--from-source", nargs="?", const="", metavar="IMAGE", type=str,
+                        help="first scale IMAGE (default: assets/logo-source.png) into the 512x512 RGBA "
+                             "assets/logo.png; needs Pillow")
     args = parser.parse_args()
+    from_source = args.from_source
+    if from_source == "":
+        from_source = Path(args.root) / "assets" / "logo-source.png"
     try:
-        generate(args.root, args.check)
+        generate(args.root, args.check, from_source)
     except (ValueError, OSError) as error:
         print(error, file=sys.stderr)
         return 1
