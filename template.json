@@ -6,6 +6,6 @@
   "cli": "image-cmyk",
   "language": "cpp",
   "feature": "ICC-managed RGB/CMYK image conversion using Little CMS, JPEG, PNG and TIFF",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "feature_class": "Converter"
 }
