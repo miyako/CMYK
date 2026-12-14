@@ -1,6 +1,6 @@
 {
   "name": "CMYK",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "description": "ICC-managed RGB/CMYK image conversion using Little CMS, JPEG, PNG and TIFF",
   "license": "MIT",
