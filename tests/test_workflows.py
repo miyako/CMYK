@@ -19,13 +19,30 @@ class WorkflowTests(unittest.TestCase):
         self.ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
         self.icons = (WORKFLOWS / "icons.yml").read_text(encoding="utf-8")
         self.publish = (WORKFLOWS / "publish.yml").read_text(encoding="utf-8")
+        self.windows = (WORKFLOWS / "windows-signing.yml").read_text(encoding="utf-8")
 
-    def test_only_ci_icons_and_publish_exist(self):
+    def test_only_ci_icons_publish_and_windows_signing_exist(self):
         self.assertEqual(sorted(path.name for path in WORKFLOWS.iterdir()),
-                         ["ci.yml", "icons.yml", "publish.yml"])
+                         ["ci.yml", "icons.yml", "publish.yml", "windows-signing.yml"])
         self.assertTrue(self.ci.startswith("name: CI\n"))
         self.assertTrue(self.icons.startswith("name: Icons\n"))
         self.assertTrue(self.publish.startswith("name: Publish\n"))
+        self.assertTrue(self.windows.startswith("name: Windows signing canary\n"))
+
+    def test_windows_signing_uses_the_pinned_central_service(self):
+        pinned = ("miyako/4d-windows-signing/.github/workflows/sign-windows.yml"
+                  "@64b109de5473650452815bffe045dc2006abfaf4")
+        self.assertIn("uses: " + pinned, self.publish)
+        self.assertIn("uses: " + pinned, self.windows)
+        self.assertIn("id-token: write", self.windows)
+        for secret in SECRETS:
+            self.assertNotIn(secret, self.windows)
+        self.assertIn("name: windows-unsigned-${{ github.run_id }}-${{ github.run_attempt }}",
+                      self.windows)
+        self.assertIn("name: windows-unsigned-${{ github.run_id }}-${{ github.run_attempt }}",
+                      self.publish)
+        self.assertIn("scripts/windows_signing.py", self.publish)
+        self.assertNotIn("id-token: write", self.ci)
 
     def test_icons_workflow_only_regenerates_and_commits(self):
         self.assertIn("paths: ['assets/logo.png']", self.icons)

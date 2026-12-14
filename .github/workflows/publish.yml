@@ -66,8 +66,52 @@ jobs:
     with:
       ref: ${{ needs.version.outputs.sha }}
 
-  build:
+  windows-unsigned:
     needs: [version, native]
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+      artifact-digest: ${{ steps.unsigned.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-windows-x64
+          path: build/windows-x64
+      - name: Bind the unsigned Windows artifact to the release revision
+        env:
+          EXPECTED_SHA: ${{ needs.version.outputs.sha }}
+        run: python scripts/windows_signing.py --manifest --unsigned-dir build/windows-x64 --expected-sha "$EXPECTED_SHA"
+      - name: Upload the raw unsigned executable
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/windows-x64/image-cmyk.exe
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  windows-sign:
+    name: Sign the Windows CLI through the central service
+    needs: windows-unsigned
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@64b109de5473650452815bffe045dc2006abfaf4
+    with:
+      unsigned-artifact-id: ${{ needs.windows-unsigned.outputs.artifact-id }}
+      unsigned-artifact-digest: ${{ needs.windows-unsigned.outputs.artifact-digest }}
+
+  build:
+    needs: [version, native, windows-sign]
     runs-on: macos-15
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -92,6 +136,21 @@ jobs:
         with:
           name: cli-windows-x64
           path: build/windows-x64
+      - name: Download the exact signed Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.windows-sign.outputs.signed-artifact-id }}
+          path: build/windows-signed
+          merge-multiple: true
+      - name: Install the centrally signed Windows executable
+        env:
+          UNSIGNED_ARTIFACT_ID: ${{ needs.windows-unsigned.outputs.artifact-id }}
+          UNSIGNED_ARTIFACT_DIGEST: ${{ needs.windows-unsigned.outputs.artifact-digest }}
+          EXPECTED_SHA: ${{ needs.version.outputs.sha }}
+        run: >-
+          python scripts/windows_signing.py --install
+          --signed-dir build/windows-signed --unsigned-dir build/windows-x64
+          --expected-sha "$EXPECTED_SHA"
       - name: Download SHA-256-verified tool4d
         run: python scripts/ci_config.py download-tool4d
       - name: Build, compile, package and host-test the component
@@ -138,6 +197,7 @@ jobs:
             build/*-status.json
             build/release-acceptance.log
             build/*/build-manifest.json
+            build/windows-x64/signing-evidence.json
             dist/*.signing.json
           if-no-files-found: warn
           retention-days: 30

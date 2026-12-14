@@ -17,6 +17,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import sign_release as signing
+import windows_signing
 
 
 SHA = "a" * 40
@@ -755,6 +756,19 @@ class PipelineTests(Fixture):
         unsigned = signing.extract(archive, self.root / "initial")
         self.file("build/windows-x64/image-cmyk.exe",
                   (unsigned / "Resources/bin/Windows/image-cmyk.exe").read_bytes())
+        self.file("build/windows-x64/build-manifest.json", json.dumps(
+            {"schema": 1, "target": "windows-x64", "binary_sha256": "7" * 64}).encode())
+        windows_hash = hashlib.sha256(
+            (unsigned / "Resources/bin/Windows/image-cmyk.exe").read_bytes()).hexdigest()
+        self.file("build/windows-x64/signing-evidence.json", json.dumps({
+            "schema_version": 1,
+            "source": {"commit": SHA, "policy_sha": "d" * 40,
+                       "service_workflow_ref": windows_signing.SERVICE_WORKFLOW_REF},
+            "files": [{"path": "image-cmyk.exe", "original_sha256": "7" * 64,
+                       "signed_sha256": windows_hash,
+                       "signature": {"valid": True, "timestamped": True, "subject": "CN=Test",
+                                     "signer_root_sha256": "e" * 64,
+                                     "timestamp_root_sha256": "e" * 64}}]}).encode())
         for name in signing.CODE:
             self.file("component/CMYK/" + name, (unsigned / name).read_bytes())
         shutil.rmtree(unsigned.parent)

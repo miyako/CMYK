@@ -491,7 +491,9 @@ Publish computes the next version from the latest **stable** SemVer tag (legacy
 version assertions, class documentation example) and commits `Release X.Y.Z` to
 `main`. That exact commit is built by CI's native matrix, accepted by
 `scripts/accept_local.py` (tool4d harness, compiler, package, compiled harness),
-codesigned/notarized by `scripts/sign_release.py` and published by
+Windows-Authenticode-signed through the pinned central
+`miyako/4d-windows-signing` service, codesigned/notarized by
+`scripts/sign_release.py` and published by
 `scripts/publish_release.py`, which creates the bare tag `X.Y.Z` (never
 `v`-prefixed) and a Latest GitHub release named `X.Y.Z` with the signed ZIP/DMG
 and evidence JSON. It never reuses an existing tag/release or force-pushes; a

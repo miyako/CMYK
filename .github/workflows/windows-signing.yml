@@ -1,0 +1,99 @@
+name: Windows signing canary
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: cmyk-windows-signing-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build unsigned Windows CLI
+    if: >-
+      github.repository == 'miyako/CMYK' &&
+      github.repository_id == '1445115076' &&
+      github.repository_owner_id == '1725068' &&
+      github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+      artifact-digest: ${{ steps.unsigned.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build unsigned Windows CLI
+        run: python scripts/build_cli.py --target windows-x64 --language cpp
+        shell: bash
+      - name: Upload the raw unsigned executable
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/windows-x64/image-cmyk.exe
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  sign:
+    name: Sign through the central service
+    needs: build
+    if: >-
+      github.repository == 'miyako/CMYK' &&
+      github.repository_id == '1445115076' &&
+      github.repository_owner_id == '1725068' &&
+      github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@64b109de5473650452815bffe045dc2006abfaf4
+    with:
+      unsigned-artifact-id: ${{ needs.build.outputs.artifact-id }}
+      unsigned-artifact-digest: ${{ needs.build.outputs.artifact-digest }}
+
+  verify:
+    name: Verify signed artifact and evidence
+    needs: [build, sign]
+    if: >-
+      github.repository == 'miyako/CMYK' &&
+      github.repository_id == '1445115076' &&
+      github.repository_owner_id == '1725068' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    env:
+      UNSIGNED_ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
+      UNSIGNED_ARTIFACT_DIGEST: ${{ needs.build.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download the exact signed artifact
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.sign.outputs.signed-artifact-id }}
+          path: signed-artifact
+          merge-multiple: true
+      - name: Verify signed artifact and evidence binding
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: >-
+          python scripts/windows_signing.py --verify
+          --artifact-dir signed-artifact --expected-sha "$EXPECTED_SHA"
+        shell: bash

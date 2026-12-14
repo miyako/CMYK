@@ -52,10 +52,17 @@ class PublishReleaseTests(unittest.TestCase):
             "CMYK.4DZ": {"sha256": "1" * 64, "bytes": 100, "mode": 0o644},
             "Libraries/lib4d-arm64.dylib": {"sha256": "2" * 64, "bytes": 200, "mode": 0o755},
             "Resources/bin/macOS/image-cmyk": {"sha256": "3" * 64, "bytes": 300, "mode": 0o755},
+            "Resources/bin/Windows/image-cmyk.exe": {"sha256": "6" * 64, "bytes": 400, "mode": 0o755},
         }
         after = copy.deepcopy(before)
         after["Libraries/lib4d-arm64.dylib"]["sha256"] = "4" * 64
         after["Resources/bin/macOS/image-cmyk"]["sha256"] = "5" * 64
+        self.windows = {
+            "path": "image-cmyk.exe", "original_sha256": "7" * 64,
+            "signed_sha256": "6" * 64, "subject": "CN=株式会社フォーディー・ジャパン",
+            "service_workflow_ref": "miyako/4d-windows-signing/.github/workflows/"
+                                    "sign-windows.yml@64b109de5473650452815bffe045dc2006abfaf4",
+            "policy_sha": "d" * 40}
         self.signing = {
             "schema": 1, "commit": self.sha, "version": self.config["version"],
             "finished": True, "result": "partial", "release_ready": False,
@@ -72,10 +79,12 @@ class PublishReleaseTests(unittest.TestCase):
                 for path, arches in (("Libraries/lib4d-arm64.dylib", ["arm64"]),
                                      ("Resources/bin/macOS/image-cmyk", ["arm64", "x86_64"]))]},
             "steps": {name: {"status": "passed"} for name in
-                      ("payload_signatures", "signed_compiled_harness", "dmg_signature",
-                       "notarization", "dmg_stapling", "dmg_assessment", "payload_assessment",
-                       "mounted_payload", "cli_smoke")},
+                      ("payload_signatures", "windows_payload_signature", "signed_compiled_harness",
+                       "dmg_signature", "notarization", "dmg_stapling", "dmg_assessment",
+                       "payload_assessment", "mounted_payload", "cli_smoke")},
+            "windows_signature": dict(self.windows),
         }
+        self.signing["windows_signature"]["signed_sha256"] = "6" * 64
         self.signing["steps"]["notarization"]["details"] = {
             "status": "Accepted", "id": "12345678-1234-1234-1234-123456789abc"}
         self.signing["steps"]["signed_compiled_harness"]["details"] = copy.deepcopy(
@@ -88,7 +97,7 @@ class PublishReleaseTests(unittest.TestCase):
                 {"path": path, "status": "passed",
                  "command": ["/usr/bin/codesign", "--verify", "--strict", "--all-architectures",
                              "--check-notarization", "-R=notarized", "/staging/" + path]}
-                for path in before if path != "CMYK.4DZ"]}
+                for path in ("Libraries/lib4d-arm64.dylib", "Resources/bin/macOS/image-cmyk")]}
         for name, value in (("load_config", self.config), ("commit", self.sha),
                             ("source_digest", self.digest)):
             mock = patch.object(publisher, name, return_value=value)
@@ -207,6 +216,7 @@ class PublishReleaseTests(unittest.TestCase):
         original = copy.deepcopy(self.signing)
         for change in ("notary-rejected", "no-staple", "no-cli-assessment", "no-harness", "no-dmg",
                        "wrong-team", "no-runtime", "changed-project", "wrong-architecture",
+                       "no-windows-signature", "windows-unbound", "windows-service-unpinned",
                        "normal-app-overclaim"):
             self.signing = copy.deepcopy(original)
             if change == "notary-rejected":
@@ -224,6 +234,13 @@ class PublishReleaseTests(unittest.TestCase):
                 self.signing["payload"]["after"]["CMYK.4DZ"]["sha256"] = "0" * 64
             elif change == "wrong-architecture":
                 self.signing["payload"]["code_objects"][1]["architectures"] = ["arm64"]
+            elif change == "no-windows-signature":
+                self.signing["steps"]["windows_payload_signature"]["status"] = "not_run"
+            elif change == "windows-unbound":
+                self.signing["windows_signature"]["signed_sha256"] = "0" * 64
+            elif change == "windows-service-unpinned":
+                self.signing["windows_signature"]["service_workflow_ref"] = \
+                    "miyako/4d-windows-signing/.github/workflows/sign-windows.yml@main"
             else:
                 self.signing["steps"]["normal_4d_application"]["status"] = "passed"
             self.save()

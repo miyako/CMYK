@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 
 
@@ -45,12 +46,53 @@ def record(root, target, executable, tested, toolchain, dependencies=None):
     return status
 
 
+def read_signed_evidence(target, status, manifest, executable, actual):
+    """Fail-closed acceptance of a centrally signed Windows executable.
+
+    The adjacent signing-evidence.json is the byte-identical copy of the
+    miyako/4d-windows-signing evidence.json. It must bind the manifest's
+    original binary to the current signed bytes with a validated, timestamped
+    Authenticode signature. An absent file keeps the strict unsigned contract.
+    """
+    evidence_path = manifest.with_name("signing-evidence.json")
+    if not evidence_path.is_file() or evidence_path.is_symlink():
+        raise ValueError("stale or mixed-source CLI build manifest: " + target)
+    try:
+        evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+        source = evidence["source"]
+        item = evidence["files"][0]
+        signature = item["signature"]
+        service = source["service_workflow_ref"]
+        policy = source["policy_sha"]
+        original = item["original_sha256"]
+        signed = item["signed_sha256"]
+        subject = signature["subject"]
+        roots = (signature["signer_root_sha256"], signature["timestamp_root_sha256"])
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        raise ValueError("invalid Windows signing evidence: " + target) from None
+    hex64 = re.compile(r"[0-9a-fA-F]{64}")
+    hex40 = re.compile(r"[0-9a-f]{40}")
+    if (evidence.get("schema_version") != 1 or target != "windows-x64"
+            or not isinstance(subject, str) or not subject
+            or item.get("path") != executable.name
+            or original != status.get("binary_sha256") or signed != actual
+            or original == signed
+            or signature.get("valid") is not True or signature.get("timestamped") is not True
+            or not isinstance(service, str) or not hex40.fullmatch(service.rsplit("@", 1)[-1])
+            or not hex40.fullmatch(policy or "") or any(not hex64.fullmatch(root or "") for root in roots)):
+        raise ValueError("Windows signing evidence does not bind the built executable: " + target)
+    return evidence
+
+
 def verify(root, target, executable):
     manifest = executable.with_name("build-manifest.json")
     if not manifest.is_file() or manifest.is_symlink():
         raise ValueError("missing build-manifest.json; rebuild all targets from the current source")
     status = json.loads(manifest.read_text())
+    actual = sha256(executable)
     if (status.get("target") != target or status.get("source_sha256") != source_digest(root)
-            or status.get("commit") != commit(root) or status.get("binary_sha256") != sha256(executable)):
+            or status.get("commit") != commit(root)):
         raise ValueError("stale or mixed-source CLI build manifest: " + target)
+    if status.get("binary_sha256") != actual:
+        read_signed_evidence(target, status, manifest, executable, actual)
     return status

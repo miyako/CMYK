@@ -3,8 +3,11 @@
 
 The original compiler outputs and unsigned evidence are never rewritten. Only
 the two external Mach-O code objects are signed; the nested .4DZ is opaque.
-This script neither publishes assets nor establishes normal 4D app loading.
-Runs only from the Publish workflow dispatched on main; it creates no tag.
+The Windows executable was Authenticode-signed before packaging by the pinned
+miyako/4d-windows-signing central service; this run re-attests that installed
+evidence binds the exact delivered bytes. This script neither publishes assets
+nor establishes normal 4D app loading. Runs only from the Publish workflow
+dispatched on main; it creates no tag.
 """
 import argparse
 import base64
@@ -32,6 +35,7 @@ from build_provenance import commit, sha256, source_digest, verify
 from ci_config import ROOT, TARGETS, load_config, tag_version
 from package_component import validate_compile, write_zip
 from publish_release import presign_assets, release_version
+import windows_signing
 
 
 CODE = {"Resources/bin/macOS/image-cmyk": {"arm64", "x86_64"},
@@ -759,7 +763,8 @@ def production(root, tool4d, tag, expected_sha):
               "started_at": datetime.now(timezone.utc).isoformat(), "steps": {},
               "scope": "signed/notarized experimental derivative; not normal 4D application loading",
               "zip_stapling": {"status": "not_run", "reason": "ZIP cannot be stapled; identical signed payload covered by notarized DMG"},
-              "library_strategy": "Sign external arm64 Mach-O dylib with Developer ID, secure timestamp and hardened runtime; no entitlements. Opaque MX64 streams/4DZ are not signed."}
+              "library_strategy": "Sign external arm64 Mach-O dylib with Developer ID, secure timestamp and hardened runtime; no entitlements. Opaque MX64 streams/4DZ are not signed.",
+              "windows_signature_strategy": "image-cmyk.exe is Authenticode-signed with Azure Trusted Signing through the pinned miyako/4d-windows-signing service before packaging; this run re-attests the evidence binding only."}
     stage = "preflight"
     scratch = None
     public_replaced = False
@@ -811,8 +816,11 @@ def production(root, tool4d, tag, expected_sha):
                     "unsigned code differs from compiled working inputs")
         windows = root / "build/windows-x64/image-cmyk.exe"
         require(before.get("Resources/bin/Windows/image-cmyk.exe", {}).get("sha256") == sha256(windows),
-                "unsigned Windows executable differs from native manifest")
+                "Windows executable in the payload differs from the signed native artifact")
         report["payload"] = {"before": before}
+        stage = "windows_payload_signature"
+        report["windows_signature"] = windows_signing.attest(root, expected_sha)
+        passed(stage)
         secrets = {name: os.environ.get(name, "") for name in SECRETS}
         require(all(secrets.values()), "all six signing secrets must be configured")
         stage = "payload_signatures"
@@ -935,7 +943,6 @@ def production(root, tool4d, tag, expected_sha):
             "native_intel_4d": "native Intel 4D runtime not exercised",
             "windows_4d": "Windows 4D runtime not exercised",
             "dependency_manager_install": "published dependency-manager installation not exercised",
-            "windows_authenticode": "Windows executable intentionally unchanged and not Authenticode-signed",
         }.items():
             report["steps"][name] = {"status": "not_run", "reason": reason}
         report.update(finished=True, result="partial", finished_at=datetime.now(timezone.utc).isoformat())

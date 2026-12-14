@@ -37,7 +37,9 @@ not_run (evidence keeps result:partial and release_ready:false).
 
 The macOS CLI and native library are Developer ID signed with secure timestamps.
 CMYK.dmg is signed, notarization Accepted, stapled and assessed. CMYK.zip contains
-the identical signed payload; a ZIP cannot be stapled. Windows is unsigned.
+the identical signed payload; a ZIP cannot be stapled. The Windows CLI
+image-cmyk.exe is Authenticode-signed with a secure timestamp via Azure Trusted
+Signing through the pinned miyako/4d-windows-signing central service.
 Download CMYK.zip for the dependency manager, or CMYK.dmg for the notarized macOS
 container. CMYK.signing.json binds final delivered hashes and signing/notary gates;
 CMYK.acceptance.json and CMYK.native-evidence.json describe the pre-sign build.
@@ -156,9 +158,9 @@ def publication_assets(root, version, expected_sha):
                 or type(record.get("bytes")) is not int or record["bytes"] <= 0
                 or record["bytes"] != path.stat().st_size):
             raise ValueError("final signed asset does not match verified bytes: " + name)
-    for name in ("payload_signatures", "signed_compiled_harness", "dmg_signature",
-                 "notarization", "dmg_stapling", "dmg_assessment", "payload_assessment",
-                 "mounted_payload", "cli_smoke"):
+    for name in ("payload_signatures", "windows_payload_signature", "signed_compiled_harness",
+                 "dmg_signature", "notarization", "dmg_stapling", "dmg_assessment",
+                 "payload_assessment", "mounted_payload", "cli_smoke"):
         if signed["steps"][name]["status"] != "passed":
             raise ValueError("mandatory signed-distribution gate did not pass: " + name)
     if signed["steps"]["notarization"]["details"].get("status") != "Accepted":
@@ -228,6 +230,20 @@ def validate_payload_evidence(signed):
                 or any(item.get(flag) is not True
                        for flag in ("team_match", "timestamp", "hardened_runtime"))):
             raise ValueError("invalid Developer ID code object evidence")
+    windows = signed.get("windows_signature")
+    payload_windows = "Resources/bin/Windows/image-cmyk.exe"
+    hex64 = re.compile(r"[0-9a-f]{64}")
+    hex40 = re.compile(r"[0-9a-f]{40}")
+    if not isinstance(windows, dict) or windows.get("path") != "image-cmyk.exe":
+        raise ValueError("Windows Authenticode evidence record is required")
+    if (not hex64.fullmatch(windows.get("original_sha256", "") or "")
+            or windows.get("signed_sha256") != after.get(payload_windows, {}).get("sha256")
+            or windows["original_sha256"] == windows["signed_sha256"]
+            or not isinstance(windows.get("subject"), str) or not windows["subject"]
+            or not isinstance(windows.get("service_workflow_ref"), str)
+            or not hex40.fullmatch(windows["service_workflow_ref"].rsplit("@", 1)[-1])
+            or not hex40.fullmatch(windows.get("policy_sha", "") or "")):
+        raise ValueError("Windows Authenticode evidence does not bind the delivered executable")
 
 
 def verify_uploaded_assets(root, tag, assets):

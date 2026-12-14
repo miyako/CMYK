@@ -361,8 +361,11 @@ Publish:
 3. builds the three native CLI targets by reusing CI, then runs the pinned
    tool4d source harness, compiler, packaging and compiled-package harness
    (`scripts/accept_local.py`);
-4. codesigns and notarizes with the six repository secrets
-   (`scripts/sign_release.py`) and validates the signed evidence;
+4. Authenticode-signs the Windows CLI through the pinned central
+   [`miyako/4d-windows-signing`](https://github.com/miyako/4d-windows-signing)
+   reusable workflow (Azure Trusted Signing), then codesigns and notarizes with
+   the six repository secrets (`scripts/sign_release.py`) and validates the
+   signed evidence;
 5. creates the bare tag `X.Y.Z` (never `v`-prefixed) and a GitHub release named
    `X.Y.Z`, marked Latest, with `CMYK.zip`, `CMYK.dmg` and the evidence JSON
    (`scripts/publish_release.py`).
@@ -375,10 +378,18 @@ retried and the already-applied version commit is reused.
 The signed flow signs the macOS universal CLI and compiled native library, then
 produces a signed, notarized and stapled DMG separately from `CMYK.zip`. The ZIP
 contains the identical component payload, but **a ZIP cannot be stapled**; the
-stapled ticket belongs to the DMG. Windows binaries remain unsigned. Acceptance
-and native build manifests describe **presign** bytes; final distribution and
-signed-payload hashes belong to `CMYK.signing.json`. The final signed package
-undergoes another strict tool4d harness run; that rerun still does **not**
+stapled ticket belongs to the DMG. The Windows CLI `image-cmyk.exe` is
+Authenticode-signed with a secure timestamp through the pinned central
+[`miyako/4d-windows-signing`](https://github.com/miyako/4d-windows-signing)
+Azure Trusted Signing service before packaging; the macOS signing run
+re-attests the installed `signing-evidence.json` binding (original build-manifest
+hash, delivered signed bytes, pinned service revision) and `publish_release.py`
+re-checks it against the final ZIP inventory. Native execution evidence remains
+bound to the pre-sign binary: the Authenticode signature is appended to the
+compiled executable and does not change its code. Acceptance and native build
+manifests describe **presign** bytes; final distribution and signed-payload
+hashes belong to `CMYK.signing.json`. The final signed package undergoes another
+strict tool4d harness run; that rerun still does **not**
 validate normal external component installation/loading in the 4D application.
 
 Payload trust checks reuse the exact commands verified against the published
