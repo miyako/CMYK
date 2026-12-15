@@ -111,7 +111,7 @@ jobs:
       unsigned-artifact-digest: ${{ needs.windows-unsigned.outputs.artifact-digest }}
 
   build:
-    needs: [version, native, windows-sign]
+    needs: [version, native, windows-unsigned, windows-sign]
     runs-on: macos-15
     env:
       VERSION: ${{ needs.version.outputs.version }}

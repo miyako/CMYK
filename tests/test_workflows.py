@@ -29,6 +29,23 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(self.publish.startswith("name: Publish\n"))
         self.assertTrue(self.windows.startswith("name: Windows signing canary\n"))
 
+    def test_every_needs_reference_is_a_declared_dependency(self):
+        # An undeclared needs.<job> silently evaluates to empty in Actions.
+        import re
+        for name, text in (("ci.yml", self.ci), ("publish.yml", self.publish),
+                           ("windows-signing.yml", self.windows)):
+            body = text.split("\njobs:\n", 1)[1]
+            for job in re.split(r"\n(?=  [\w-]+:\n)", "\n" + body):
+                header = re.match(r"\n?  ([\w-]+):\n", job)
+                if not header:
+                    continue
+                declared = set()
+                needs = re.search(r"^    needs: *(\[[^\]]*\]|[\w-]+)", job, re.M)
+                if needs:
+                    declared = set(re.findall(r"[\w-]+", needs.group(1)))
+                used = set(re.findall(r"needs\.([\w-]+)\.", job))
+                self.assertLessEqual(used, declared, f"{name}: job {header.group(1)}")
+
     def test_windows_signing_uses_the_pinned_central_service(self):
         pinned = ("miyako/4d-windows-signing/.github/workflows/sign-windows.yml"
                   "@64b109de5473650452815bffe045dc2006abfaf4")
