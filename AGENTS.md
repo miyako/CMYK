@@ -484,12 +484,11 @@ when `assets/logo.png` changes. Open **Actions → Publish → Run workflow** on
 `patch`, `minor` or `major` (`gh workflow run publish.yml --ref main -f mode=patch`).
 There are no tag-push triggers, version-tag, dry-run, preflight or promote inputs.
 
-Publish computes the next version from the latest **stable** SemVer tag (legacy
-`v`-prefixed tags are read, prerelease tags ignored; with no tag it bumps
-`package.json.version`) using `scripts/bump_release.py next`, writes it with
+Publish computes the next version from the root `Info.plist` with
+`scripts/bump_info_plist.py --mode MODE`, then writes the derived version with
 `scripts/bump_release.py apply` (`package.json`, `template.json`, host contract
-version assertions, class documentation example) and commits `Release X.Y.Z` to
-`main`. That exact commit is built by CI's native matrix, accepted by
+version assertions, class documentation example) and commits `Release X.Y.Z`,
+including the plist update, to `main`. That exact commit is built by CI's native matrix, accepted by
 `scripts/accept_local.py` (tool4d harness, compiler, package, compiled harness),
 Windows-Authenticode-signed through the pinned central
 `miyako/4d-windows-signing` service, codesigned/notarized by

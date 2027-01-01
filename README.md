@@ -351,13 +351,12 @@ gh workflow run publish.yml --ref main -f mode=patch
 
 Publish:
 
-1. computes the next version from the **latest stable SemVer tag** (legacy
-   `v`-prefixed tags such as `v0.1.1` are read; prerelease tags such as
-   `v0.1.0-rc.2` are ignored; with no tag it bumps `package.json.version`),
-   preview it locally with `python3 scripts/bump_release.py next --mode patch`;
+1. computes the next version from the root `Info.plist` with
+   `python3 scripts/bump_info_plist.py --mode patch`;
 2. writes that version to `package.json`, `template.json`, the host contract
    version assertions and the class-documentation example
-   (`scripts/bump_release.py apply`) and commits `Release X.Y.Z` to `main`;
+   (`scripts/bump_release.py apply`) and commits `Release X.Y.Z`, including the
+   plist update, to `main`;
 3. builds the three native CLI targets by reusing CI, then runs the pinned
    tool4d source harness, compiler, packaging and compiled-package harness
    (`scripts/accept_local.py`);

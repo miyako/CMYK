@@ -177,7 +177,7 @@ def publication_assets(root, version, expected_sha):
     if signed["steps"]["normal_4d_application"]["status"] != "not_run":
         raise ValueError("this workflow cannot claim normal 4D application loading")
     assessment = signed["steps"]["payload_assessment"]["details"]
-    expected_objects = {"Libraries/lib4d-arm64.dylib", "Resources/bin/macOS/image-cmyk"}
+    expected_objects = {"Contents/Libraries/lib4d-arm64.dylib", "Contents/Resources/bin/macOS/image-cmyk"}
     objects = assessment["objects"]
     if (assessment.get("method") != "strict_online_notarization" or len(objects) != 2
             or {item["path"] for item in objects} != expected_objects
@@ -205,8 +205,8 @@ def validate_payload_evidence(signed):
         raise ValueError("verified Developer ID certificate fingerprint is required")
     payload = signed["payload"]
     before, after = payload["before"], payload["after"]
-    expected = {"Libraries/lib4d-arm64.dylib": {"arm64"},
-                "Resources/bin/macOS/image-cmyk": {"arm64", "x86_64"}}
+    expected = {"Contents/Libraries/lib4d-arm64.dylib": {"arm64"},
+                "Contents/Resources/bin/macOS/image-cmyk": {"arm64", "x86_64"}}
     if not before or set(before) != set(after) or not set(expected).issubset(after):
         raise ValueError("complete identical before/after payload paths are required")
     for path in before:
@@ -231,7 +231,7 @@ def validate_payload_evidence(signed):
                        for flag in ("team_match", "timestamp", "hardened_runtime"))):
             raise ValueError("invalid Developer ID code object evidence")
     windows = signed.get("windows_signature")
-    payload_windows = "Resources/bin/Windows/image-cmyk.exe"
+    payload_windows = "Contents/Resources/bin/Windows/image-cmyk.exe"
     hex64 = re.compile(r"[0-9a-f]{64}")
     hex40 = re.compile(r"[0-9a-f]{40}")
     if not isinstance(windows, dict) or windows.get("path") != "image-cmyk.exe":

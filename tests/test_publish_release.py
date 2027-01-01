@@ -50,13 +50,13 @@ class PublishReleaseTests(unittest.TestCase):
         certificate = "E" * 40
         before = {
             "CMYK.4DZ": {"sha256": "1" * 64, "bytes": 100, "mode": 0o644},
-            "Libraries/lib4d-arm64.dylib": {"sha256": "2" * 64, "bytes": 200, "mode": 0o755},
-            "Resources/bin/macOS/image-cmyk": {"sha256": "3" * 64, "bytes": 300, "mode": 0o755},
-            "Resources/bin/Windows/image-cmyk.exe": {"sha256": "6" * 64, "bytes": 400, "mode": 0o755},
+            "Contents/Libraries/lib4d-arm64.dylib": {"sha256": "2" * 64, "bytes": 200, "mode": 0o755},
+            "Contents/Resources/bin/macOS/image-cmyk": {"sha256": "3" * 64, "bytes": 300, "mode": 0o755},
+            "Contents/Resources/bin/Windows/image-cmyk.exe": {"sha256": "6" * 64, "bytes": 400, "mode": 0o755},
         }
         after = copy.deepcopy(before)
-        after["Libraries/lib4d-arm64.dylib"]["sha256"] = "4" * 64
-        after["Resources/bin/macOS/image-cmyk"]["sha256"] = "5" * 64
+        after["Contents/Libraries/lib4d-arm64.dylib"]["sha256"] = "4" * 64
+        after["Contents/Resources/bin/macOS/image-cmyk"]["sha256"] = "5" * 64
         self.windows = {
             "path": "image-cmyk.exe", "original_sha256": "7" * 64,
             "signed_sha256": "6" * 64, "subject": "CN=株式会社フォーディー・ジャパン",
@@ -76,8 +76,8 @@ class PublishReleaseTests(unittest.TestCase):
                 {"path": path, "before_sha256": before[path]["sha256"], "sha256": after[path]["sha256"],
                  "architectures": arches, "certificate_sha1": certificate, "team_match": True,
                  "timestamp": True, "hardened_runtime": True}
-                for path, arches in (("Libraries/lib4d-arm64.dylib", ["arm64"]),
-                                     ("Resources/bin/macOS/image-cmyk", ["arm64", "x86_64"]))]},
+                for path, arches in (("Contents/Libraries/lib4d-arm64.dylib", ["arm64"]),
+                                     ("Contents/Resources/bin/macOS/image-cmyk", ["arm64", "x86_64"]))]},
             "steps": {name: {"status": "passed"} for name in
                       ("payload_signatures", "windows_payload_signature", "signed_compiled_harness",
                        "dmg_signature", "notarization", "dmg_stapling", "dmg_assessment",
@@ -97,7 +97,7 @@ class PublishReleaseTests(unittest.TestCase):
                 {"path": path, "status": "passed",
                  "command": ["/usr/bin/codesign", "--verify", "--strict", "--all-architectures",
                              "--check-notarization", "-R=notarized", "/staging/" + path]}
-                for path in ("Libraries/lib4d-arm64.dylib", "Resources/bin/macOS/image-cmyk")]}
+                for path in ("Contents/Libraries/lib4d-arm64.dylib", "Contents/Resources/bin/macOS/image-cmyk")]}
         for name, value in (("load_config", self.config), ("commit", self.sha),
                             ("source_digest", self.digest)):
             mock = patch.object(publisher, name, return_value=value)
