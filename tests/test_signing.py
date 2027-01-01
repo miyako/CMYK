@@ -53,12 +53,13 @@ class Fixture(unittest.TestCase):
         archive = self.root / "dist/CMYK.zip"
         archive.parent.mkdir(parents=True, exist_ok=True)
         signing.write_zip(archive, [
-            ("CMYK.4dbase/CMYK.4DZ", project.getvalue(), 0o644),
-            ("CMYK.4dbase/Resources/bin/macOS/image-cmyk", b"\xcf\xfa\xed\xfe" + b"cli", 0o755),
-            ("CMYK.4dbase/Libraries/lib4d-arm64.dylib", b"\xcf\xfa\xed\xfe" + b"library", 0o755),
-            ("CMYK.4dbase/Resources/bin/Windows/image-cmyk.exe", b"MZ" + b"windows", 0o755),
-            ("CMYK.4dbase/Resources/Z.txt", b"Z", 0o644),
-            ("CMYK.4dbase/Resources/a.txt", b"a", 0o644)])
+            ("CMYK.4dbase/Contents/CMYK.4DZ", project.getvalue(), 0o644),
+            ("CMYK.4dbase/Contents/Info.plist", b"plist", 0o644),
+            ("CMYK.4dbase/Contents/Resources/bin/macOS/image-cmyk", b"\xcf\xfa\xed\xfe" + b"cli", 0o755),
+            ("CMYK.4dbase/Contents/Libraries/lib4d-arm64.dylib", b"\xcf\xfa\xed\xfe" + b"library", 0o755),
+            ("CMYK.4dbase/Contents/Resources/bin/Windows/image-cmyk.exe", b"MZ" + b"windows", 0o755),
+            ("CMYK.4dbase/Contents/Resources/Z.txt", b"Z", 0o644),
+            ("CMYK.4dbase/Contents/Resources/a.txt", b"a", 0o644)])
         return archive
 
 
@@ -198,10 +199,10 @@ class PayloadTests(Fixture):
         signing.repack(payload, repacked)
         restored = signing.extract(repacked, self.root / "restored")
         self.assertEqual(signing.inventory(restored), before)
-        self.assertEqual((payload / "CMYK.4DZ").read_bytes(), (restored / "CMYK.4DZ").read_bytes())
+        self.assertEqual((payload / "Contents/CMYK.4DZ").read_bytes(), (restored / "Contents/CMYK.4DZ").read_bytes())
         entries = signing.zip_entries(repacked.read_bytes(), "CMYK.4dbase")
-        self.assertIn(("CMYK.4dbase/Resources/bin/macOS/image-cmyk",
-                       b"\xcf\xfa\xed\xfecli", before["Resources/bin/macOS/image-cmyk"]["mode"]), entries)
+        self.assertIn(("CMYK.4dbase/Contents/Resources/bin/macOS/image-cmyk",
+                       b"\xcf\xfa\xed\xfecli", before["Contents/Resources/bin/macOS/image-cmyk"]["mode"]), entries)
 
     def test_only_exact_code_objects_may_change_bytes(self):
         payload = signing.extract(self.archive(), self.root / "extracted")
@@ -210,13 +211,13 @@ class PayloadTests(Fixture):
             (payload / name).write_bytes((payload / name).read_bytes() + b"signed")
         after = signing.inventory(payload)
         signing.validate_changes(before, after)
-        for name in ("CMYK.4DZ", "Resources/bin/Windows/image-cmyk.exe"):
+        for name in ("Contents/CMYK.4DZ", "Contents/Resources/bin/Windows/image-cmyk.exe"):
             modified = copy.deepcopy(after)
             modified[name]["sha256"] = "f" * 64
             with self.subTest(name=name), self.assertRaises(signing.SigningError):
                 signing.validate_changes(before, modified)
         modified = copy.deepcopy(after)
-        modified["new"] = modified["CMYK.4DZ"]
+        modified["new"] = modified["Contents/CMYK.4DZ"]
         with self.assertRaises(signing.SigningError):
             signing.validate_changes(before, modified)
         modified = copy.deepcopy(after)
@@ -246,7 +247,7 @@ class PayloadTests(Fixture):
             if label == "inspect code imports":
                 own_id = "\t@rpath/lib4d-arm64.dylib (compatibility version 1.0.0, current version 1.0.0)\n"
                 system = "\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1.0.0)\n"
-                return ((own_id if name.startswith("Libraries/") else "") + system).encode(), b""
+                return ((own_id if name.startswith("Contents/Libraries/") else "") + system).encode(), b""
             self.fail(label)
 
         with patch.object(signing, "run", side_effect=command):
@@ -280,7 +281,7 @@ class PayloadTests(Fixture):
                            ("CMYK.4dbase/FIFO", stat.S_IFIFO | 0o644),
                            ("CMYK.4dbase/a\\b", stat.S_IFREG | 0o644),
                            ("CMYK.4dbase/./x", stat.S_IFREG | 0o644),
-                           ("CMYK.4dbase/CMYK.4DZ", stat.S_IFREG | 0o644)):
+                           ("CMYK.4dbase/Contents/CMYK.4DZ", stat.S_IFREG | 0o644)):
             buffer = io.BytesIO()
             with zipfile.ZipFile(buffer, "w") as archive:
                 entry = zipfile.ZipInfo(name)
@@ -755,11 +756,11 @@ class PipelineTests(Fixture):
         original_bytes = archive.read_bytes()
         unsigned = signing.extract(archive, self.root / "initial")
         self.file("build/windows-x64/image-cmyk.exe",
-                  (unsigned / "Resources/bin/Windows/image-cmyk.exe").read_bytes())
+                  (unsigned / "Contents/Resources/bin/Windows/image-cmyk.exe").read_bytes())
         self.file("build/windows-x64/build-manifest.json", json.dumps(
             {"schema": 1, "target": "windows-x64", "binary_sha256": "7" * 64}).encode())
         windows_hash = hashlib.sha256(
-            (unsigned / "Resources/bin/Windows/image-cmyk.exe").read_bytes()).hexdigest()
+            (unsigned / "Contents/Resources/bin/Windows/image-cmyk.exe").read_bytes()).hexdigest()
         self.file("build/windows-x64/signing-evidence.json", json.dumps({
             "schema_version": 1,
             "source": {"commit": SHA, "policy_sha": "d" * 40,
@@ -770,7 +771,7 @@ class PipelineTests(Fixture):
                                      "signer_root_sha256": "e" * 64,
                                      "timestamp_root_sha256": "e" * 64}}]}).encode())
         for name in signing.CODE:
-            self.file("component/CMYK/" + name, (unsigned / name).read_bytes())
+            self.file("component/CMYK/" + name.removeprefix("Contents/"), (unsigned / name).read_bytes())
         shutil.rmtree(unsigned.parent)
         config = {"version": "0.1.2"}
         certificate = {name: "placeholder" for name in signing.SECRETS}
@@ -805,7 +806,7 @@ class PipelineTests(Fixture):
             if label == "sign payload code":
                 path = Path(args[-1])
                 path.write_bytes(path.read_bytes() + b"signed")
-                signed_location[:] = [path.parents[3] if path.name == "image-cmyk" else path.parents[1]]
+                signed_location[:] = [path.parents[4] if path.name == "image-cmyk" else path.parents[2]]
             if label == "create signed-payload DMG":
                 Path(args[-1]).write_bytes(b"signed DMG")
             if label == "submit DMG for notarization":

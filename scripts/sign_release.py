@@ -38,8 +38,8 @@ from publish_release import presign_assets, release_version
 import windows_signing
 
 
-CODE = {"Resources/bin/macOS/image-cmyk": {"arm64", "x86_64"},
-        "Libraries/lib4d-arm64.dylib": {"arm64"}}
+CODE = {"Contents/Resources/bin/macOS/image-cmyk": {"arm64", "x86_64"},
+        "Contents/Libraries/lib4d-arm64.dylib": {"arm64"}}
 MAGIC = {b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf",
          b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca",
          b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca"}
@@ -364,8 +364,10 @@ def extract(archive, directory):
     regular(archive)
     require(not directory.exists() and not directory.is_symlink(), "extract destination already exists")
     entries = zip_entries(archive.read_bytes(), "CMYK.4dbase")
-    nested = [content for name, content, _ in entries if name == "CMYK.4dbase/CMYK.4DZ"]
+    nested = [content for name, content, _ in entries if name == "CMYK.4dbase/Contents/CMYK.4DZ"]
     require(len(nested) == 1, "original 4DZ missing")
+    require(any(name == "CMYK.4dbase/Contents/Info.plist" for name, _, _ in entries),
+            "component Info.plist missing")
     for name, content, _ in zip_entries(nested[0], "Project"):
         require(not name.lower().endswith(".4dm") and content[:4] not in MAGIC,
                 "source or unexpected Mach-O inside opaque 4DZ")
@@ -391,7 +393,8 @@ def inventory(directory):
         name = path.relative_to(directory).as_posix()
         require("\\" not in name and ":" not in name, "unsafe payload path")
         result[name] = {"sha256": sha256(path), "bytes": path.stat().st_size, "mode": mode}
-    require(result and "CMYK.4DZ" in result, "compiled payload missing")
+    require(result and "Contents/CMYK.4DZ" in result and "Contents/Info.plist" in result,
+            "compiled payload or Info.plist missing")
     return result
 
 
@@ -413,7 +416,7 @@ def code_inventory(directory):
         out, _ = run("inspect code imports", ["/usr/bin/otool", "-L", str(path)])
         imports = [line.strip().split(" (", 1)[0] for line in text(out).splitlines()
                    if " (compatibility version " in line]
-        if name.startswith("Libraries/"):
+        if name.startswith("Contents/Libraries/"):
             # A dylib's first install-name entry identifies itself, not an import.
             require(imports, "dylib install name missing")
             imports = imports[1:]
@@ -812,10 +815,10 @@ def production(root, tool4d, tag, expected_sha):
         before = inventory(payload)
         before_code = code_inventory(payload)
         for name in CODE:
-            require(before[name]["sha256"] == sha256(root / "component/CMYK" / name),
+            require(before[name]["sha256"] == sha256(root / "component/CMYK" / name.removeprefix("Contents/")),
                     "unsigned code differs from compiled working inputs")
         windows = root / "build/windows-x64/image-cmyk.exe"
-        require(before.get("Resources/bin/Windows/image-cmyk.exe", {}).get("sha256") == sha256(windows),
+        require(before.get("Contents/Resources/bin/Windows/image-cmyk.exe", {}).get("sha256") == sha256(windows),
                 "Windows executable in the payload differs from the signed native artifact")
         report["payload"] = {"before": before}
         stage = "windows_payload_signature"
@@ -894,12 +897,12 @@ def production(root, tool4d, tag, expected_sha):
                 notarized_objects.append({"path": name, "status": "passed", "command": command})
             # Same payload/container checks as published Text-to-SVG v0.1.1 at
             # 620cd1e: direct notarization for Mach-O, Gatekeeper for the DMG.
-            cli_probe = gatekeeper_assess(final_payload / "Resources/bin/macOS/image-cmyk",
+            cli_probe = gatekeeper_assess(final_payload / "Contents/Resources/bin/macOS/image-cmyk",
                                          team, "cli", classify_non_app=True)
             passed(stage, {"method": "strict_online_notarization", "objects": notarized_objects,
                            "cli_spctl": cli_probe, "reference": "miyako/Text-to-SVG@620cd1e5987cf93812aab4d932a8beee81dd60c7"})
             stage = "cli_smoke"
-            out, err = run("signed CLI version smoke", [str(final_payload / "Resources/bin/macOS/image-cmyk"), "--version"])
+            out, err = run("signed CLI version smoke", [str(final_payload / "Contents/Resources/bin/macOS/image-cmyk"), "--version"])
             try:
                 version = json.loads(text(out))
             except ValueError:

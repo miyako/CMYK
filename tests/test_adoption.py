@@ -241,13 +241,13 @@ class AdoptionTests(unittest.TestCase):
         archive = Path(report["artifact"]["path"])
         self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(), report["artifact"]["sha256"])
         with zipfile.ZipFile(archive) as packed:
-            self.assertIn(b"Copyright 2009 The Go Authors.", packed.read("UuidTest.4dbase/Resources/licenses/Go-LICENSE.txt"))
-            syntax = packed.read("UuidTest.4dbase/Resources/en.lproj/syntaxEN.json")
+            self.assertIn(b"Copyright 2009 The Go Authors.", packed.read("UuidTest.4dbase/Contents/Resources/licenses/Go-LICENSE.txt"))
+            syntax = packed.read("UuidTest.4dbase/Contents/Resources/en.lproj/syntaxEN.json")
             self.assertIn(b"Identifier", syntax)
             self.assertNotIn(b"Greeting", syntax)
-            self.assertEqual(packed.getinfo("UuidTest.4dbase/Resources/bin/macOS/uuid-test").external_attr >> 16 & 0o777, 0o755)
-            self.assertIn("UuidTest.4dbase/Libraries/lib4d-arm64.dylib", packed.namelist())
-            with zipfile.ZipFile(io.BytesIO(packed.read("UuidTest.4dbase/UuidTest.4DZ"))) as project:
+            self.assertEqual(packed.getinfo("UuidTest.4dbase/Contents/Resources/bin/macOS/uuid-test").external_attr >> 16 & 0o777, 0o755)
+            self.assertIn("UuidTest.4dbase/Contents/Libraries/lib4d-arm64.dylib", packed.namelist())
+            with zipfile.ZipFile(io.BytesIO(packed.read("UuidTest.4dbase/Contents/UuidTest.4DZ"))) as project:
                 self.assertIn("Project/", project.namelist())
                 self.assertFalse(any(name.endswith(".4dm") for name in project.namelist()))
         shutil.copy2(archive, destination / archive.name)

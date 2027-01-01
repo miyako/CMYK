@@ -84,7 +84,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotIn(removed, self.publish + self.ci)
 
     def test_publish_order_bump_build_sign_release(self):
-        order = ["bump_release.py next", "bump_release.py apply", "git push origin HEAD:main",
+        order = ["bump_info_plist.py", "bump_release.py apply", "git push origin HEAD:main",
                  "uses: ./.github/workflows/ci.yml", "scripts/accept_local.py",
                  "publish_release.py --write-native-evidence", "scripts/sign_release.py --root . --tool4d",
                  "publish_release.py --validate-signed", 'publish_release.py --version "$VERSION"']
