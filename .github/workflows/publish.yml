@@ -40,11 +40,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Compute next version from the latest release tag
+      - name: Bump version in Info.plist and derive release tag
         id: version
         env:
           MODE: ${{ inputs.mode }}
-        run: python scripts/bump_release.py next --mode "$MODE"
+        run: python scripts/bump_info_plist.py --mode "$MODE"
       - name: Set version and commit to main
         id: commit
         env:
@@ -54,7 +54,7 @@ jobs:
           if ! git diff --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package.json template.json tests/host/contract.json component/CMYK/Documentation/Classes/Converter.md
+            git add package.json template.json tests/host/contract.json component/CMYK/Documentation/Classes/Converter.md Info.plist || true
             git commit -m "Release $VERSION"
             git push origin HEAD:main
           fi
