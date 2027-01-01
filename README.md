@@ -307,6 +307,11 @@ python3 scripts/test_4d.py --root . --tool4d .tools/tool4d.app/Contents/MacOS/to
   --component build/release-test/CMYK.4dbase
 ```
 
+For tool4d 20.8, the compiled-package host check stages an exact-byte runtime
+view of the archived `.4DZ`, `Resources/`, and `Libraries/` adjacent in
+`Components/`. The helper verifies file inventories and bytes; the release ZIP
+and verification inventory remain strictly `Contents/`.
+
 Before assembly, obtain **all three native executable artifacts and manifests
 from the same commit/input revision**, then use
 `python3 scripts/ci_config.py assemble --root .`. Do not mix stale binaries.
