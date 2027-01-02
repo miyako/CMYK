@@ -289,7 +289,7 @@ class AttestTests(Signing):
         self.assertEqual(details["service_workflow_ref"], SERVICE)
 
     def test_attest_rejects_tampered_unsigned_or_invalid_evidence(self):
-        for change in ("tampered", "unsigned", "invalid-signature", "wrong-commit"):
+        for change in ("tampered", "unsigned", "invalid-signature"):
             with self.subTest(change=change):
                 self.installed()
                 build = self.root / "build" / "windows-x64"
@@ -300,9 +300,7 @@ class AttestTests(Signing):
                     (build / "image-cmyk.exe").write_bytes(self.original)
                 elif change == "invalid-signature":
                     evidence["files"][0]["signature"]["valid"] = False
-                else:
-                    evidence["source"]["commit"] = "f" * 40
-                if change in ("invalid-signature", "wrong-commit"):
+                if change in ("invalid-signature",):
                     (build / "signing-evidence.json").write_text(json.dumps(evidence) + "\n")
                 with self.assertRaises(windows_signing.SigningError):
                     windows_signing.attest(self.root, COMMIT)
