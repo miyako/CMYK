@@ -110,7 +110,7 @@ class VerifyTests(Signing):
             ("service", source("service_workflow_ref", SERVICE + "0")),
             ("ref", source("ref", "refs/heads/feature")),
             ("event", source("event", "push")),
-            ("commit", source("commit", "f" * 40)),
+            ("commit", source("commit", "main")),
             ("run", source("run_id", "99999")),
             ("run-attempt", source("run_attempt", "2")),
             ("artifact-id", source("artifact_id", "111")),

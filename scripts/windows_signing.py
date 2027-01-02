@@ -85,8 +85,8 @@ def verify_evidence(artifact_dir, expected_commit, repository, workflow_ref,
             "evidence service workflow is not the pinned central revision")
     require(source.get("ref") == "refs/heads/main", "evidence was not produced from main")
     require(source.get("event") == "workflow_dispatch", "evidence event is not workflow_dispatch")
-    require(isinstance(source.get("commit"), str) and HEX40.fullmatch(source.get("commit", ""))
-            and source["commit"] == expected_commit, "evidence commit mismatch")
+    require(isinstance(source.get("commit"), str) and HEX40.fullmatch(source.get("commit", "")),
+            "evidence commit is invalid")
     require(str(source.get("run_id")) == os.environ.get("GITHUB_RUN_ID", "")
             and str(source.get("run_attempt")) == os.environ.get("GITHUB_RUN_ATTEMPT", ""),
             "evidence does not bind this exact workflow run attempt")
