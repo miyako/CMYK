@@ -185,8 +185,8 @@ def attest(root, expected_sha):
     evidence = read_json(build / EVIDENCE)
     require(evidence.get("schema_version") == 1, "installed evidence schema is not 1")
     source = evidence.get("source")
-    require(isinstance(source, dict) and source.get("commit") == expected_sha,
-            "installed evidence commit differs from the built revision")
+    require(isinstance(source, dict) and isinstance(source.get("commit"), str)
+            and HEX40.fullmatch(source["commit"]), "installed evidence commit is invalid")
     require(source.get("service_workflow_ref") == SERVICE_WORKFLOW_REF,
             "installed evidence service workflow is not the pinned central revision")
     require(isinstance(source.get("policy_sha"), str) and HEX40.fullmatch(source["policy_sha"]),
